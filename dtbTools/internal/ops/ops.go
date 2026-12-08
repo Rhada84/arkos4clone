@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"arkos4clone/dtbtools/internal/console"
 	"arkos4clone/dtbtools/internal/i18n"
 	"arkos4clone/dtbtools/internal/ui"
 )
@@ -149,10 +150,19 @@ var ddrFreqOptions510 = []FreqOption{
 	{194}, {328}, {450}, {666}, {786}, {924}, {1032},
 }
 
-// Kernel command line option that selects the RK817 battery gauge of the
-// 5.10 kernel. The standard Rockchip gauge is its default, so it needs no
-// option.
-const gaugeBootArg = "rk817_gauge"
+// PX30S trains a fixed FSP set in U-Boot: only these four rates exist.
+var ddrFreqOptions3326S = []FreqOption{
+	{192}, {786}, {1056}, {1440},
+}
+
+// PX30S OPPs: CPU tops out at 1512 MHz, GPU gains a 600 MHz OC point.
+var cpuFreqOptions3326S = []FreqOption{
+	{408}, {600}, {816}, {1008}, {1200}, {1248}, {1296}, {1416}, {1512},
+}
+
+var gpuFreqOptions3326S = []FreqOption{
+	{200}, {300}, {400}, {480}, {520}, {600},
+}
 
 // SelectKernel asks the user which kernel to boot.
 func SelectKernel(lang *i18n.Language) (string, error) {
@@ -178,7 +188,8 @@ func SelectKernel(lang *i18n.Language) (string, error) {
 	}
 }
 
-// SelectBatteryVersion asks the user which battery driver to use.
+// SelectBatteryVersion asks the user which battery driver of the 4.4 kernel
+// to use.
 func SelectBatteryVersion(lang *i18n.Language) (string, error) {
 	ui.ClearScreen()
 	ui.Println("")
@@ -235,7 +246,7 @@ func SelectFrequency(lang *i18n.Language, label string, options []FreqOption, de
 }
 
 // SelectOverclocking runs the overclocking configuration flow.
-func SelectOverclocking(lang *i18n.Language, kernel string) (*OverclockConfig, error) {
+func SelectOverclocking(lang *i18n.Language, kernel, chip string) (*OverclockConfig, error) {
 	ui.ClearScreen()
 	ui.Println("")
 	ui.BoxHeader(lang.Overclock.OverclockTitle)
@@ -267,16 +278,24 @@ func SelectOverclocking(lang *i18n.Language, kernel string) (*OverclockConfig, e
 		GPU: FreqSelection{MaxFreq: 520, BootFreq: 520},
 		DDR: FreqSelection{MaxFreq: 666, BootFreq: 666},
 	}
+	if chip == console.ChipRK3326S {
+		cfg.DDR = FreqSelection{MaxFreq: 1056, BootFreq: 1056}
+	}
 
 	ddrLabels := map[int]string{666: lang.Overclock.DDRCloneDefault, 786: lang.Overclock.DDROriginalDefault}
 
-	cpuMax, err := SelectFrequency(lang, lang.Overclock.ConfigCPU+" - "+lang.Overclock.MaxFreqLabel, cpuFreqOptions, 1296, nil, 1608)
+	cpuOptions, cpuExtreme := cpuFreqOptions, 1608
+	if chip == console.ChipRK3326S {
+		cpuOptions, cpuExtreme = cpuFreqOptions3326S, 1512
+	}
+
+	cpuMax, err := SelectFrequency(lang, lang.Overclock.ConfigCPU+" - "+lang.Overclock.MaxFreqLabel, cpuOptions, 1296, nil, cpuExtreme)
 	if err != nil {
 		return nil, err
 	}
 	cfg.CPU.MaxFreq = cpuMax
 
-	cpuBoot, err := SelectFrequency(lang, lang.Overclock.ConfigCPU+" - "+lang.Overclock.BootFreqLabel, filterFreqOptions(cpuFreqOptions, cpuMax), 1296, nil, 1608)
+	cpuBoot, err := SelectFrequency(lang, lang.Overclock.ConfigCPU+" - "+lang.Overclock.BootFreqLabel, filterFreqOptions(cpuOptions, cpuMax), 1296, nil, cpuExtreme)
 	if err != nil {
 		return nil, err
 	}
@@ -284,9 +303,18 @@ func SelectOverclocking(lang *i18n.Language, kernel string) (*OverclockConfig, e
 
 	gpuOptions, gpuExtreme := gpuFreqOptions, 650
 	ddrOptions, ddrExtreme := ddrFreqOptions, 1040
+	ddrDefault := 666
 	if kernel == Kernel510 {
 		gpuOptions, gpuExtreme = gpuFreqOptions510, 600
 		ddrOptions, ddrExtreme = ddrFreqOptions510, 1032
+	}
+	if chip == console.ChipRK3326S {
+		/* PX30S keeps the LPDDR4 FSP set trained by U-Boot */
+		gpuOptions, gpuExtreme = gpuFreqOptions3326S, 600
+		ddrOptions = ddrFreqOptions3326S
+		ddrExtreme = 1440
+		ddrDefault = 1056
+		ddrLabels = nil
 	}
 
 	gpuFreq, err := SelectFrequency(lang, lang.Overclock.ConfigGPU, gpuOptions, 520, nil, gpuExtreme)
@@ -298,18 +326,21 @@ func SelectOverclocking(lang *i18n.Language, kernel string) (*OverclockConfig, e
 
 	ui.Println(ui.ColorWrap(lang.Overclock.GPUDDRFreezeTip, ui.StyleBoldRed))
 
-	ddrFreq, err := SelectFrequency(lang, lang.Overclock.ConfigDDR, ddrOptions, 666, ddrLabels, ddrExtreme)
+	ddrFreq, err := SelectFrequency(lang, lang.Overclock.ConfigDDR, ddrOptions, ddrDefault, ddrLabels, ddrExtreme)
 	if err != nil {
 		return nil, err
 	}
 	cfg.DDR.MaxFreq = ddrFreq
 	cfg.DDR.BootFreq = ddrFreq
 
-	voltage, err := SelectVoltage(lang)
-	if err != nil {
-		return nil, err
+	/* PX30S OPP tables already carry the required voltages */
+	if chip != console.ChipRK3326S {
+		voltage, err := SelectVoltage(lang)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Voltage = voltage
 	}
-	cfg.Voltage = voltage
 
 	return cfg, nil
 }
@@ -364,41 +395,6 @@ func SelectVoltage(lang *i18n.Language) (bool, error) {
 
 	ui.Println(ui.ColorWrap(lang.Overclock.VoltageApplied, ui.StyleBoldGreen))
 	return true, nil
-}
-
-// ApplyBatteryVersionToBootIni selects the battery gauge of the 5.10 kernel
-// on the kernel command line: "arkos4clone_fix" adds rk817_gauge=arkos4clone,
-// anything else removes the option so the kernel uses its default (Rockchip)
-// gauge. The option goes before the frequency options, which
-// ApplyOverclockingToBootIni expects at the end of bootargs.
-func ApplyBatteryVersionToBootIni(baseDir, version string) error {
-	bootIni := filepath.Join(baseDir, "boot.ini")
-	data, err := os.ReadFile(bootIni)
-	if err != nil {
-		return err
-	}
-
-	bootargs := regexp.MustCompile(`setenv\s+bootargs\s+"[^"]*"`)
-	loc := bootargs.FindIndex(data)
-	if loc == nil {
-		return fmt.Errorf("no bootargs line in %s", bootIni)
-	}
-	line := string(data[loc[0]:loc[1]])
-	line = regexp.MustCompile(`\s+`+gaugeBootArg+`=\S*`).ReplaceAllLiteralString(line, "")
-	line = strings.TrimSuffix(line, `"`)
-	if version == "arkos4clone_fix" {
-		arg := " " + gaugeBootArg + "=arkos4clone"
-		freqs := regexp.MustCompile(`(?:\s+(?:max_cpufreq|boot_cpufreq|max_gpufreq|boot_gpufreq|max_ddrfreq|boot_ddrfreq)=\d+)+$`)
-		if f := freqs.FindStringIndex(line); f != nil {
-			line = line[:f[0]] + arg + line[f[0]:]
-		} else {
-			line += arg
-		}
-	}
-	line += `"`
-
-	content := string(data[:loc[0]]) + line + string(data[loc[1]:])
-	return os.WriteFile(bootIni, []byte(content), 0644)
 }
 
 // ApplyOverclockingToBootIni writes overclocking parameters into boot.ini.
@@ -500,15 +496,14 @@ func CopySelectedConsole(lang *i18n.Language, selected *ui.ConsoleOption, baseDi
 		return fmt.Errorf("failed to copy console: %v", err)
 	}
 
-	batteryVersion, err := SelectBatteryVersion(lang)
-	if err != nil {
-		return fmt.Errorf("failed to select battery version: %v", err)
-	}
 	// The 4.4 kernel has one Image per battery driver; the 5.10 kernel has
-	// both drivers and picks one on the command line.
-	imageDir := batteryVersion
-	if kernel == Kernel510 {
-		imageDir = Kernel510
+	// only the Rockchip one.
+	imageDir := Kernel510
+	if kernel != Kernel510 {
+		imageDir, err = SelectBatteryVersion(lang)
+		if err != nil {
+			return fmt.Errorf("failed to select battery version: %v", err)
+		}
 	}
 	kernelSrc := filepath.Join(baseDir, "consoles", "kernel", imageDir, "Image")
 	if _, err := os.Stat(kernelSrc); err != nil {
@@ -518,13 +513,9 @@ func CopySelectedConsole(lang *i18n.Language, selected *ui.ConsoleOption, baseDi
 	if err := CopyFile(kernelSrc, filepath.Join(baseDir, "Image")); err != nil {
 		return fmt.Errorf("failed to copy kernel Image: %v", err)
 	}
-	if kernel == Kernel510 {
-		if err := ApplyBatteryVersionToBootIni(baseDir, batteryVersion); err != nil {
-			return fmt.Errorf("failed to apply battery version: %v", err)
-		}
-	}
 
-	ocCfg, err := SelectOverclocking(lang, kernel)
+	chip := console.ChipOf(selected.Config)
+	ocCfg, err := SelectOverclocking(lang, kernel, chip)
 	if err != nil {
 		return fmt.Errorf("failed to select overclocking: %v", err)
 	}
@@ -535,7 +526,11 @@ func CopySelectedConsole(lang *i18n.Language, selected *ui.ConsoleOption, baseDi
 		}
 		ui.Println(ui.ColorWrap(lang.Overclock.OverclockApplied, ui.StyleBoldGreen))
 	} else {
-		ui.Println(ui.ColorWrap(lang.Overclock.UsingDefaults, ui.StyleCyan))
+		defaults := lang.Overclock.UsingDefaults
+		if chip == console.ChipRK3326S && lang.Overclock.UsingDefaultsPX30S != "" {
+			defaults = lang.Overclock.UsingDefaultsPX30S
+		}
+		ui.Println(ui.ColorWrap(defaults, ui.StyleCyan))
 	}
 
 	ui.Println(ui.ColorWrap(lang.Menu3.CopyingExtra, ui.StyleCyan))
@@ -564,80 +559,4 @@ func ShowSuccessFancy(lang *i18n.Language, consoleName string) {
 	ui.Println(ui.ColorWrap(strings.Repeat("=", 64), ui.StyleCyan))
 
 	ui.WaitEnter(lang.Common.PressEnterToContinue)
-}
-
-// PatchExpandScript adds --exclude='*.squashfs' to the roms.tar extraction command of
-// expandtoexfat.sh. Handles both the ArkOS variant (sudo tar ... -xvf /roms.tar -C /)
-// and the dArkOS variant (pv -n /roms.tar | tar ... -xf - -C /). Returns true if the
-// file was modified.
-func PatchExpandScript(path string) (bool, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false, err
-	}
-	lines := strings.Split(string(data), "\n")
-	changed := false
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		// Skip comments and log hint text (e.g. "manual retry: sudo tar ...")
-		if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "log ") {
-			continue
-		}
-		// Skip already-patched lines and anything that is not a tar command
-		// extracting roms.tar into /
-		if strings.Contains(line, "--exclude") ||
-			!strings.Contains(line, "roms.tar") ||
-			!strings.Contains(line, "tar ") ||
-			!strings.Contains(line, "-C /") {
-			continue
-		}
-		idx := strings.Index(line, "-C /")
-		lines[i] = line[:idx] + "--exclude='*.squashfs' " + line[idx:]
-		changed = true
-	}
-	if !changed {
-		return false, nil
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return false, err
-	}
-	return true, os.WriteFile(path, []byte(strings.Join(lines, "\n")), info.Mode().Perm())
-}
-
-// AskPortMasterLibs asks whether PortMaster dependency libraries (*.squashfs) should be
-// extracted to the Roms partition on first boot. When the user declines, the sibling
-// expandtoexfat.sh is patched so roms.tar extraction skips *.squashfs.
-func AskPortMasterLibs(lang *i18n.Language, baseDir string) error {
-	script := filepath.Join(baseDir, "expandtoexfat.sh")
-	if _, err := os.Stat(script); err != nil {
-		return nil // Not first boot (script self-deleted) or not shipped: skip silently
-	}
-
-	ui.ClearScreen()
-	ui.Println("")
-	ui.BoxHeader(lang.PortMaster.Title)
-	ui.Println(ui.ColorWrap(lang.PortMaster.AskExtract, ui.StyleBoldGreen))
-	ui.Println("  1. Yes")
-	ui.Println("  2. No")
-
-	choice, err := ui.ReadIntChoice(lang, lang.Common.SelectNumber)
-	if err != nil {
-		return err
-	}
-	if choice != 2 {
-		ui.Println(ui.ColorWrap(lang.PortMaster.KeepingLibs, ui.StyleCyan))
-		return nil
-	}
-
-	patched, err := PatchExpandScript(script)
-	if err != nil {
-		return err
-	}
-	if patched {
-		ui.Println(ui.ColorWrap(lang.PortMaster.ExcludeApplied, ui.StyleBoldGreen))
-	} else {
-		ui.Println(ui.ColorWrap(lang.PortMaster.ExcludeAlready, ui.StyleCyan))
-	}
-	return nil
 }

@@ -10,14 +10,14 @@ type Language struct {
 	Title   string
 	Variant LanguageVariant
 
-	Common     CommonStrings
-	Menu1      Menu1Strings
-	Menu2      Menu2Strings
-	Menu3      Menu3Strings
-	Menu4      Menu4Strings
-	Cleanup    CleanupStrings
-	Overclock  OverclockStrings
-	PortMaster PortMasterStrings
+	Common    CommonStrings
+	Chip      ChipStrings
+	Menu1     Menu1Strings
+	Menu2     Menu2Strings
+	Menu3     Menu3Strings
+	Menu4     Menu4Strings
+	Cleanup   CleanupStrings
+	Overclock OverclockStrings
 }
 
 // CommonStrings holds shared UI strings.
@@ -30,6 +30,13 @@ type CommonStrings struct {
 	PressEnterToContinue string
 	GoodBye              string
 	UpdateAvailable      string
+}
+
+// ChipStrings holds the SoC family selection strings.
+type ChipStrings struct {
+	Title   string
+	RK3326  string
+	RK3326S string
 }
 
 // Menu1Strings holds the welcome/intro strings.
@@ -115,6 +122,7 @@ type OverclockStrings struct {
 	ApplyOverclock       string
 	OverclockApplied     string
 	UsingDefaults        string
+	UsingDefaultsPX30S   string
 	DDRCloneDefault      string
 	DDROriginalDefault   string
 	OCWarning            string
@@ -128,15 +136,6 @@ type OverclockStrings struct {
 	VoltageWrongInput    string
 	VoltageApplied       string
 	VoltageSkipped       string
-}
-
-// PortMasterStrings holds first-boot PortMaster dependency extraction strings.
-type PortMasterStrings struct {
-	Title          string
-	AskExtract     string
-	KeepingLibs    string
-	ExcludeApplied string
-	ExcludeAlready string
 }
 
 // AllLanguages returns all supported languages.

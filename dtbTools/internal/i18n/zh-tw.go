@@ -13,6 +13,11 @@ var ChineseTraditional = Language{
 		Back:                 "返回",
 		GoodBye:              "再見！",
 	},
+	Chip: ChipStrings{
+		Title:   "│ 請選擇晶片",
+		RK3326:  "RK3326",
+		RK3326S: "RK3326S",
+	},
 	Menu1: Menu1Strings{
 		SelectYourConsole: "DTB 選擇器 - 請選擇機型",
 		Welcome:           "\n================ 歡迎使用 ================",
@@ -95,6 +100,7 @@ var ChineseTraditional = Language{
 		ApplyOverclock:     "正在將超頻參數寫入 boot.ini...",
 		OverclockApplied:   "超頻參數已成功套用！",
 		UsingDefaults:      "使用默認超頻參數 (1296/520/666)。",
+		UsingDefaultsPX30S: "使用默認超頻參數 (1296/520/1440)。",
 		DDRCloneDefault:    "克隆機默認",
 		DDROriginalDefault: "原版機默認",
 		OCWarning: "警告：在此模式下出現任何bug請不要提交issues。\n" +
@@ -114,12 +120,5 @@ var ChineseTraditional = Language{
 		VoltageWrongInput:    "輸入錯誤，已取消電壓增加。",
 		VoltageApplied:       "電壓增加已成功套用！",
 		VoltageSkipped:       "已跳過電壓增加。",
-	},
-	PortMaster: PortMasterStrings{
-		Title:          "PortMaster 相依性",
-		AskExtract:     "首次開機解壓 roms.tar 時，是否要將 PortMaster 的相依套件解壓到 Roms 分區？\n若 SD 卡品質較差請選擇否，否則可能會導致解壓 roms.tar 時間過長。",
-		KeepingLibs:    "PortMaster 相依套件將照常解壓到 Roms 分區（不做任何變更）。",
-		ExcludeApplied: "已修改 expandtoexfat.sh：解壓 roms.tar 時將略過 *.squashfs。",
-		ExcludeAlready: "expandtoexfat.sh 已設定略過 *.squashfs，無需變更。",
 	},
 }

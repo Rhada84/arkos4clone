@@ -37,7 +37,7 @@ LED_TYPE="unsupported"
 
 # ==================== 常量设置 ====================
 SDL2_VERSION="libSDL2-2.0.so.0.3200.10"
-SDL3_VERSION="libSDL3.so.0.4.16"
+SDL3_VERSION="libSDL3.so.0.4.20"
 
 detect_device() {
   if [[ -x "$CONSOLE_DETECT" ]]; then
@@ -188,7 +188,7 @@ apply_hotkey_conf() {
 
 apply_ppsspp_config() {
   local joy_type="$1" roms_dir
-  for roms_dir in "/roms/psp" "/roms2/psp" "/opt/ppsspp/backupforromsfolder"; do
+  for roms_dir in "/roms/psp" "/roms2/psp" "/opt/ppsspp/backupforromsfolder" "/opt/ppsspp-2021/backupforromsfolder"; do
     [[ -d "$roms_dir" ]] || continue
     local target="$roms_dir/ppsspp/PSP/SYSTEM"
     cp_if_exists "$QUIRKS_DIR/${joy_type}Joy/controls.ini"     "$target/controls.ini"       "yes" || true
@@ -367,7 +367,7 @@ apply_localization() {
   ln -sf "/usr/share/zoneinfo/$timezone" /etc/localtime
 
   # PPSSPP
-  for dir in /opt/ppsspp/backupforromsfolder/ppsspp/PSP/SYSTEM /roms/psp/ppsspp/PSP/SYSTEM /roms2/psp/ppsspp/PSP/SYSTEM; do
+  for dir in /opt/ppsspp/backupforromsfolder/ppsspp/PSP/SYSTEM /opt/ppsspp-2021/backupforromsfolder/ppsspp/PSP/SYSTEM /roms/psp/ppsspp/PSP/SYSTEM /roms2/psp/ppsspp/PSP/SYSTEM; do
     [[ -d "$dir" ]] || continue
     for ini in ppsspp.ini ppsspp.ini.go ppsspp.ini.sdl; do
       sed -i "s/Language = en_US/Language = $ppsspp_lang/g" "$dir/$ini" 2>/dev/null || true

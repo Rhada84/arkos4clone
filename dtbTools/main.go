@@ -128,7 +128,17 @@ func main() {
 		os.Exit(0)
 	}
 
-	selected, err := ui.ShowMenu(lang)
+	chip, err := ui.SelectChip(lang)
+	if err != nil {
+		fmt.Printf("Error: %v\n", err)
+		return
+	}
+	if chip == "" {
+		ui.Println(ui.ColorWrap(lang.Common.GoodBye, ui.StyleGreen))
+		return
+	}
+
+	selected, err := ui.ShowMenu(lang, chip)
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		return
@@ -145,12 +155,6 @@ func main() {
 
 	if err := ops.CopySelectedConsole(lang, selected, baseDir); err != nil {
 		fmt.Printf("Error copying files: %v\n", err)
-		return
-	}
-
-	// 最后: 若同级目录存在 expandtoexfat.sh (首次启动), 询问 PortMaster 依赖是否解压到 Roms 分区
-	if err := ops.AskPortMasterLibs(lang, baseDir); err != nil {
-		fmt.Printf("Error: %v\n", err)
 		return
 	}
 
